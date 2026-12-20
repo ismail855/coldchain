@@ -1,0 +1,67 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: coldchain-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: coldchain
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d coldchain"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - coldchain-network
+
+  app:
+    container_name: coldchain-backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: build
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@db:5432/coldchain
+      PORT: 3000
+      FRONTEND_URL: http://localhost:5173
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+    command: npm run start:dev
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - coldchain-network
+
+  frontend:
+    container_name: coldchain-frontend
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://localhost:3000
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    depends_on:
+      - app
+    networks:
+      - coldchain-network
+
+volumes:
+  pgdata:
+  backend_node_modules:
+  frontend_node_modules:
+
+networks:
+  coldchain-network:
+    driver: bridge
